@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nhắc ăn cơm">
+<title>Nhắc ăn cơm</title>
+<style>
+  :root{--bg:#0f1419;--card:#1a212b;--tx:#e8edf2;--mut:#8a97a6;--ok:#2ecc71;--warn:#f5a623;--bad:#ff5a5f;--acc:#4da3ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 12px 24px}
+  h1{font-size:20px;margin:14px 0 10px}
+  .wrap{max-width:980px;margin:0 auto}
+  .stage{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3}
+  video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  .badge{position:absolute;left:12px;top:12px;padding:8px 16px;border-radius:999px;font-weight:700;font-size:20px;background:#333;transition:background .2s}
+  .badge.ok{background:var(--ok);color:#06220f}.badge.warn{background:var(--warn);color:#2b1a00}.badge.bad{background:var(--bad);color:#fff}
+  .badge.pause{background:var(--acc);color:#002040}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+  button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 20px;background:var(--acc);color:#00203f;min-height:48px}
+  button.sec{background:var(--card);color:var(--tx);border:1px solid #2c3746}
+  button.stop{background:var(--bad);color:#fff}
+  button:disabled{opacity:.4}
+  .card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
+  .stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--mut);font-size:14px}
+  .stats b{color:var(--tx)}
+  canvas{width:100%;height:90px;display:block;background:#10161d;border-radius:8px}
+  label{display:block;margin:12px 0 4px;color:var(--mut);font-size:14px}
+  input[type=range]{width:100%}
+  textarea,select{width:100%;background:#10161d;color:var(--tx);border:1px solid #2c3746;border-radius:10px;padding:10px;font:inherit}
+  textarea{min-height:110px}
+  .val{color:var(--tx);font-weight:700}
+  .small{font-size:13px;color:var(--mut)}
+  summary{font-weight:700;cursor:pointer;padding:4px 0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+  @media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🍚 Nhắc ăn cơm</h1>
+
+  <div class="stage">
+    <video id="v" playsinline muted autoplay></video>
+    <div id="badge" class="badge">Chưa bắt đầu</div>
+  </div>
+
+  <div class="row">
+    <button id="btnStart">▶ Bắt đầu theo dõi</button>
+    <button id="btnPause" class="sec" disabled>⏸ Tạm dừng 60 giây</button>
+    <button id="btnTest" class="sec">🔊 Thử giọng nói</button>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <span>Lần nhai cuối: <b id="sLast">–</b></span>
+      <span>Tổng thời gian nhai: <b id="sTotal">0:00</b></span>
+      <span>Số lần cảnh báo: <b id="sAlerts">0</b></span>
+      <span>Tín hiệu hàm: <b id="sAmp">0.00</b></span>
+    </div>
+    <canvas id="chart" width="900" height="90"></canvas>
+    <div class="small">Đường xanh = độ mở hàm. Đường đứt = ngưỡng nhạy. Khi hàm dao động vượt ngưỡng thì được tính là đang nhai.</div>
+  </div>
+
+  <details class="card" open>
+    <summary>⚙ Cài đặt</summary>
+    <div class="grid">
+      <div>
+        <label>Cảnh báo sau khi ngừng nhai: <span class="val" id="oStop"></span> giây</label>
+        <input type="range" id="cStop" min="3" max="30" step="1">
+        <label>Lặp lại cảnh báo mỗi: <span class="val" id="oRep"></span> giây</label>
+        <input type="range" id="cRep" min="5" max="60" step="1">
+        <label>Độ nhạy (ngưỡng biên độ hàm): <span class="val" id="oSens"></span></label>
+        <input type="range" id="cSens" min="0.01" max="0.30" step="0.005">
+        <div class="small">Nhỏ = nhạy hơn (dễ coi là đang nhai). Chỉnh sao cho lúc cháu nhai thì tín hiệu vượt đường đứt, lúc ngồi yên thì nằm dưới.</div>
+      </div>
+      <div>
+        <label>Giọng đọc</label>
+        <select id="cVoice"></select>
+        <label>Âm lượng: <span class="val" id="oVol"></span></label>
+        <input type="range" id="cVol" min="0.1" max="1" step="0.05">
+        <label>Tốc độ đọc: <span class="val" id="oRate"></span></label>
+        <input type="range" id="cRate" min="0.6" max="1.3" step="0.05">
+        <label>Camera</label>
+        <select id="cFace"><option value="user">Camera trước</option><option value="environment">Camera sau</option></select>
+      </div>
+    </div>
+    <label>Kịch bản câu nói (mỗi dòng một câu, chọn ngẫu nhiên)</label>
+    <textarea id="cPhrases"></textarea>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px">
+      <input type="checkbox" id="cAbsent"> Cũng cảnh báo nếu không thấy mặt cháu quá 15 giây
+    </label>
+    <div class="small" id="voiceHint"></div>
+  </details>
+
+  <div class="small">Mọi xử lý nhận diện chạy ngay trên iPad, hình ảnh không được gửi đi đâu. Đặt iPad ngang tầm mặt cháu, đủ sáng, thấy rõ miệng.</div>
+</div>
+
+<script type="module">
+import {FaceLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const $ = id => document.getElementById(id);
+const DEF = {stop:8, rep:15, sens:0.05, vol:1, rate:0.9, voice:'', face:'user', absent:false,
+  phrases:"Gừng ơi, nhai tiếp đi con\nGừng ơi, con nhai cơm đi nào\nCố lên Gừng, nhai nhai nào con\nĐừng ngậm cơm nha Gừng, nhai đi con"};
+let cfg = {...DEF};
+try{ Object.assign(cfg, JSON.parse(localStorage.getItem('chewcfg')||'{}')); }catch(e){}
+const save = () => { try{ localStorage.setItem('chewcfg', JSON.stringify(cfg)); }catch(e){} };
+
+// ---------- UI binding ----------
+const bind = (id, key, out, fmt=v=>v) => {
+  const el=$(id); el.value=cfg[key]; if(out) $(out).textContent=fmt(cfg[key]);
+  el.addEventListener('input',()=>{ cfg[key]=(el.type==='range')?parseFloat(el.value):el.value; if(out)$(out).textContent=fmt(cfg[key]); save(); });
+};
+bind('cStop','stop','oStop'); bind('cRep','rep','oRep'); bind('cSens','sens','oSens',v=>v.toFixed(3));
+bind('cVol','vol','oVol',v=>Math.round(v*100)+'%'); bind('cRate','rate','oRate',v=>v.toFixed(2)+'x');
+bind('cPhrases','phrases'); bind('cFace','face');
+$('cAbsent').checked=cfg.absent; $('cAbsent').onchange=e=>{cfg.absent=e.target.checked;save();};
+
+// ---------- Speech ----------
+let voices=[];
+function loadVoices(){
+  voices = speechSynthesis.getVoices();
+  const vi = voices.filter(v=>/^vi/i.test(v.lang));
+  const list = vi.length? vi : voices;
+  $('cVoice').innerHTML = list.map(v=>`<option value="${v.voiceURI}">${v.name} (${v.lang})</option>`).join('');
+  if(cfg.voice && list.some(v=>v.voiceURI===cfg.voice)) $('cVoice').value=cfg.voice; else if(list[0]) cfg.voice=list[0].voiceURI;
+  $('voiceHint').textContent = vi.length ? '' :
+    'Chưa thấy giọng tiếng Việt. Vào Cài đặt iPad → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Việt để tải giọng, rồi mở lại app.';
+}
+loadVoices(); speechSynthesis.onvoiceschanged = loadVoices;
+$('cVoice').onchange=e=>{cfg.voice=e.target.value;save();};
+
+let lastPhrase='';
+function speak(text){
+  if(!text){
+    const ph=cfg.phrases.split('\n').map(s=>s.trim()).filter(Boolean);
+    if(!ph.length) return;
+    let t; for(let i=0;i<5;i++){ t=ph[Math.floor(Math.random()*ph.length)]; if(t!==lastPhrase||ph.length===1)break; }
+    lastPhrase=t; text=t;
+  }
+  const u=new SpeechSynthesisUtterance(text);
+  const v=voices.find(v=>v.voiceURI===cfg.voice);
+  if(v){u.voice=v;u.lang=v.lang;} else u.lang='vi-VN';
+  u.volume=cfg.vol; u.rate=cfg.rate;
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+const stopSpeech=()=>speechSynthesis.cancel();
+$('btnTest').onclick=()=>speak();
+
+// ---------- Face landmarker ----------
+let landmarker=null, running=false, stream=null, wakeLock=null;
+async function initModel(){
+  const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const opts = d => ({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:d},
+    runningMode:"VIDEO", numFaces:1, outputFaceBlendshapes:true});
+  try{ landmarker = await FaceLandmarker.createFromOptions(fileset, opts("GPU")); }
+  catch(e){ landmarker = await FaceLandmarker.createFromOptions(fileset, opts("CPU")); }
+}
+
+// ---------- Detection state ----------
+const HIST=6000, WIN=3000;
+let samples=[]; // {t, j, l}
+let lastChew=0, lastAlert=0, alerting=false, faceSince=0, faceLostAt=0, pausedUntil=0;
+let totalChewMs=0, lastFrame=0, alertCount=0, startedAt=0, lastAbsentAlert=0;
+
+function analyse(key, now){
+  const w = samples.filter(s=>now-s.t<=WIN);
+  if(w.length<10) return {amp:0,cross:0};
+  let mn=1e9,mx=-1e9; for(const s of w){ if(s[key]<mn)mn=s[key]; if(s[key]>mx)mx=s[key]; }
+  const amp=mx-mn, mid=(mn+mx)/2, h=amp*0.2;
+  let st=0, cross=0;
+  for(const s of w){
+    if(s[key]>mid+h){ if(st===-1)cross++; st=1; }
+    else if(s[key]<mid-h){ if(st===1)cross++; st=-1; }
+  }
+  return {amp,cross};
+}
+
+function setBadge(text, cls){ const b=$('badge'); b.textContent=text; b.className='badge '+cls; }
+const fmt = ms => { const s=Math.floor(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+
+function handle(res, now){
+  const dt = lastFrame? Math.min(now-lastFrame,200):0; lastFrame=now;
+  const bs = res.faceBlendshapes && res.faceBlendshapes[0];
+  const paused = now < pausedUntil;
+  let amp=0;
+
+  if(bs){
+    const m={}; for(const c of bs.categories) m[c.categoryName]=c.score;
+    samples.push({t:now, j:m.jawOpen||0, l:(m.jawLeft||0)+(m.jawRight||0)});
+    while(samples.length && now-samples[0].t>HIST) samples.shift();
+    faceLostAt=0; if(!faceSince) faceSince=now;
+    const a=analyse('j',now), b=analyse('l',now);
+    amp=Math.max(a.amp,b.amp);
+    const chewing=(a.amp>=cfg.sens&&a.cross>=2)||(b.amp>=cfg.sens&&b.cross>=2);
+    if(chewing){
+      lastChew=now; totalChewMs+=dt;
+      if(alerting){ alerting=false; stopSpeech(); }
+      setBadge(paused?'Tạm dừng':'Đang nhai ✓', paused?'pause':'ok');
+    } else {
+      const idle=now-lastChew;
+      if(paused){ setBadge('Tạm dừng','pause'); }
+      else if(idle>cfg.stop*1000){
+        setBadge('Ngừng nhai!','bad');
+        if(!alerting || now-lastAlert>cfg.rep*1000){ speak(); lastAlert=now; alerting=true; alertCount++; $('sAlerts').textContent=alertCount; }
+      } else setBadge('Chờ… '+Math.max(0,Math.ceil(cfg.stop-idle/1000))+'s','warn');
+    }
+  } else {
+    samples=[]; faceSince=0;
+    if(!faceLostAt) faceLostAt=now;
+    lastChew=Math.max(lastChew, now); // don't accumulate "idle" while face missing
+    if(paused) setBadge('Tạm dừng','pause'); else setBadge('Không thấy mặt','warn');
+    if(cfg.absent && !paused && now-faceLostAt>15000 && now-lastAbsentAlert>cfg.rep*1000){
+      lastAbsentAlert=now; speak(); alertCount++; $('sAlerts').textContent=alertCount;
+    }
+  }
+  $('sAmp').textContent=amp.toFixed(2);
+  $('sTotal').textContent=fmt(totalChewMs);
+  $('sLast').textContent = lastChew && bs ? ((now-lastChew)/1000).toFixed(0)+' giây trước' : '–';
+  drawChart(now);
+}
+
+// ---------- Chart ----------
+const cv=$('chart'), cx=cv.getContext('2d');
+function drawChart(now){
+  const W=cv.width,H=cv.height; cx.clearRect(0,0,W,H);
+  const top=Math.max(0.15, ...samples.map(s=>s.j), cfg.sens*2);
+  cx.strokeStyle='#2ecc71'; cx.lineWidth=2; cx.beginPath();
+  samples.forEach((s,i)=>{ const x=W-(now-s.t)/HIST*W, y=H-(s.j/top)*(H-6)-3; i?cx.lineTo(x,y):cx.moveTo(x,y); });
+  cx.stroke();
+  // ngưỡng: đường đứt = biên độ tối thiểu, vẽ quanh giá trị trung bình gần nhất
+  const w=samples.filter(s=>now-s.t<=WIN); if(w.length){
+    const mean=w.reduce((a,s)=>a+s.j,0)/w.length;
+    cx.setLineDash([6,6]); cx.strokeStyle='#f5a623'; cx.lineWidth=1;
+    for(const d of [-cfg.sens/2, cfg.sens/2]){ const y=H-((mean+d)/top)*(H-6)-3; cx.beginPath(); cx.moveTo(0,y); cx.lineTo(W,y); cx.stroke(); }
+    cx.setLineDash([]);
+  }
+}
+
+// ---------- Loop / controls ----------
+let lastVT=-1;
+function loop(){
+  if(!running) return;
+  const v=$('v');
+  if(v.readyState>=2 && v.currentTime!==lastVT){
+    lastVT=v.currentTime;
+    try{ handle(landmarker.detectForVideo(v, performance.now()), performance.now()); }catch(e){ console.error(e); }
+  }
+  requestAnimationFrame(loop);
+}
+
+async function start(){
+  $('btnStart').disabled=true; setBadge('Đang tải mô hình…','warn');
+  try{
+    if(!landmarker) await initModel();
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:cfg.face,width:{ideal:640},height:{ideal:480}},audio:false});
+    $('v').srcObject=stream; await $('v').play();
+    $('v').style.transform = cfg.face==='user' ? 'scaleX(-1)' : 'none';
+  }catch(e){
+    setBadge('Lỗi: '+(e.message||e),'bad'); $('btnStart').disabled=false; return;
+  }
+  // mở khoá âm thanh trên iOS (cần thao tác chạm)
+  const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u);
+  try{ wakeLock=await navigator.wakeLock.request('screen'); }catch(e){}
+  running=true; samples=[]; lastChew=performance.now(); totalChewMs=0; alertCount=0; alerting=false; lastFrame=0;
+  $('sAlerts').textContent=0;
+  $('btnStart').textContent='■ Dừng theo dõi'; $('btnStart').classList.add('stop'); $('btnStart').disabled=false; $('btnPause').disabled=false;
+  loop();
+}
+function stop(){
+  running=false; stopSpeech();
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  try{ wakeLock&&wakeLock.release(); }catch(e){}
+  $('v').srcObject=null; setBadge('Đã dừng',''); 
+  $('btnStart').textContent='▶ Bắt đầu theo dõi'; $('btnStart').classList.remove('stop'); $('btnPause').disabled=true;
+}
+$('btnStart').onclick=()=> running? stop() : start();
+$('btnPause').onclick=()=>{ pausedUntil=performance.now()+60000; alerting=false; stopSpeech(); };
+document.addEventListener('visibilitychange',async()=>{
+  if(running && document.visibilityState==='visible'){ try{ wakeLock=await navigator.wakeLock.request('screen'); }catch(e){} }
+});
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
