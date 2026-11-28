@@ -21,7 +21,8 @@
   .row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
   button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 20px;background:var(--acc);color:#00203f;min-height:48px}
   button.sec{background:var(--card);color:var(--tx);border:1px solid #2c3746}
-  button.stop{background:var(--bad);color:#fff}
+  button.stop,button.recording{background:var(--bad);color:#fff}
+  button.mini{padding:8px 12px;min-height:40px;font-size:14px;border-radius:10px}
   button:disabled{opacity:.4}
   .card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
   .stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--mut);font-size:14px}
@@ -29,13 +30,17 @@
   canvas{width:100%;height:90px;display:block;background:#10161d;border-radius:8px}
   label{display:block;margin:12px 0 4px;color:var(--mut);font-size:14px}
   input[type=range]{width:100%}
-  textarea,select{width:100%;background:#10161d;color:var(--tx);border:1px solid #2c3746;border-radius:10px;padding:10px;font:inherit}
-  textarea{min-height:110px}
+  textarea,select,input[type=text]{width:100%;background:#10161d;color:var(--tx);border:1px solid #2c3746;border-radius:10px;padding:10px;font:inherit}
   .val{color:var(--tx);font-weight:700}
   .small{font-size:13px;color:var(--mut)}
   summary{font-weight:700;cursor:pointer;padding:4px 0}
+  h2{font-size:16px;margin:4px 0 2px}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
   @media(max-width:700px){.grid{grid-template-columns:1fr}}
+  .item{display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap}
+  .item input[type=text]{flex:1;min-width:200px;width:auto}
+  .tag{color:var(--ok);font-size:13px;white-space:nowrap}
+  #msg{color:var(--warn);font-size:14px;min-height:20px;margin:4px 0}
 </style>
 </head>
 <body>
@@ -49,9 +54,9 @@
 
   <div class="row">
     <button id="btnStart">▶ Bắt đầu theo dõi</button>
-    <button id="btnPause" class="sec" disabled>⏸ Tạm dừng 60 giây</button>
-    <button id="btnTest" class="sec">🔊 Thử giọng nói</button>
+    <button id="btnPause" class="sec" disabled>⏸ Tạm dừng</button>
   </div>
+  <div id="msg"></div>
 
   <div class="card">
     <div class="stats">
@@ -61,64 +66,161 @@
       <span>Tín hiệu hàm: <b id="sAmp">0.00</b></span>
     </div>
     <canvas id="chart" width="900" height="90"></canvas>
-    <div class="small">Đường xanh = độ mở hàm. Đường đứt = ngưỡng nhạy. Khi hàm dao động vượt ngưỡng thì được tính là đang nhai.</div>
+    <div class="small">Đường xanh = độ mở hàm. Hai đường đứt = ngưỡng nhạy. Khi hàm dao động rộng hơn khoảng giữa hai đường đứt thì được tính là đang nhai.</div>
   </div>
 
   <details class="card" open>
-    <summary>⚙ Cài đặt</summary>
+    <summary>⏱ Thời gian</summary>
     <div class="grid">
       <div>
-        <label>Cảnh báo sau khi ngừng nhai: <span class="val" id="oStop"></span> giây</label>
-        <input type="range" id="cStop" min="3" max="30" step="1">
-        <label>Lặp lại cảnh báo mỗi: <span class="val" id="oRep"></span> giây</label>
-        <input type="range" id="cRep" min="5" max="60" step="1">
-        <label>Độ nhạy (ngưỡng biên độ hàm): <span class="val" id="oSens"></span></label>
-        <input type="range" id="cSens" min="0.01" max="0.30" step="0.005">
-        <div class="small">Nhỏ = nhạy hơn (dễ coi là đang nhai). Chỉnh sao cho lúc cháu nhai thì tín hiệu vượt đường đứt, lúc ngồi yên thì nằm dưới.</div>
+        <label>Chờ trước khi bắt đầu theo dõi: <span class="val" id="oGrace"></span></label>
+        <input type="range" id="cGrace" min="0" max="120" step="1">
+        <div class="small">Thời gian để cháu ngồi vào chỗ, chưa cảnh báo gì.</div>
+        <label>Cảnh báo khi ngừng nhai sau: <span class="val" id="oStop"></span></label>
+        <input type="range" id="cStop" min="2" max="120" step="1">
+        <label>Lặp lại cảnh báo nhai mỗi: <span class="val" id="oRep"></span></label>
+        <input type="range" id="cRep" min="5" max="120" step="1">
       </div>
       <div>
-        <label>Giọng đọc</label>
+        <label>Cảnh báo khi rời khỏi màn hình sau: <span class="val" id="oAwayWait"></span></label>
+        <input type="range" id="cAwayWait" min="3" max="180" step="1">
+        <label>Lặp lại cảnh báo rời màn hình mỗi: <span class="val" id="oAwayRep"></span></label>
+        <input type="range" id="cAwayRep" min="5" max="120" step="1">
+        <label>Nút tạm dừng sẽ tạm dừng trong: <span class="val" id="oPause"></span></label>
+        <input type="range" id="cPause" min="15" max="600" step="5">
+      </div>
+    </div>
+    <label>Độ nhạy nhai (ngưỡng biên độ hàm): <span class="val" id="oSens"></span></label>
+    <input type="range" id="cSens" min="0.01" max="0.30" step="0.005">
+    <div class="small">Nhỏ = nhạy hơn. Chỉnh sao cho lúc cháu nhai thì đường xanh vượt khoảng giữa hai đường đứt, lúc ngồi yên thì nằm trong khoảng đó.</div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px">
+      <input type="checkbox" id="cAwayOn"> Bật cảnh báo khi cháu rời khỏi màn hình (không còn thấy mặt)
+    </label>
+  </details>
+
+  <details class="card" open>
+    <summary>🔊 Giọng nói</summary>
+    <div class="grid">
+      <div>
+        <label>Dùng giọng nào</label>
+        <select id="cMode">
+          <option value="mix">Giọng của tôi, câu nào chưa ghi âm thì dùng giọng máy</option>
+          <option value="rec">Chỉ giọng của tôi (câu đã ghi âm)</option>
+          <option value="tts">Chỉ giọng máy</option>
+        </select>
+        <label>Giọng máy đọc</label>
         <select id="cVoice"></select>
+        <div class="small" id="voiceHint"></div>
+      </div>
+      <div>
         <label>Âm lượng: <span class="val" id="oVol"></span></label>
         <input type="range" id="cVol" min="0.1" max="1" step="0.05">
-        <label>Tốc độ đọc: <span class="val" id="oRate"></span></label>
+        <label>Tốc độ giọng máy: <span class="val" id="oRate"></span></label>
         <input type="range" id="cRate" min="0.6" max="1.3" step="0.05">
         <label>Camera</label>
         <select id="cFace"><option value="user">Camera trước</option><option value="environment">Camera sau</option></select>
       </div>
     </div>
-    <label>Kịch bản câu nói (mỗi dòng một câu, chọn ngẫu nhiên)</label>
-    <textarea id="cPhrases"></textarea>
-    <label style="display:flex;gap:8px;align-items:center;margin-top:12px">
-      <input type="checkbox" id="cAbsent"> Cũng cảnh báo nếu không thấy mặt cháu quá 15 giây
-    </label>
-    <div class="small" id="voiceHint"></div>
   </details>
 
-  <div class="small">Mọi xử lý nhận diện chạy ngay trên iPad, hình ảnh không được gửi đi đâu. Đặt iPad ngang tầm mặt cháu, đủ sáng, thấy rõ miệng.</div>
+  <details class="card" open>
+    <summary>🍽 Kịch bản khi cháu ngừng nhai</summary>
+    <div class="small">Mỗi dòng là một câu, app chọn ngẫu nhiên. Bấm 🎙 để ghi âm bằng giọng bạn (tối đa 15 giây, bấm lần nữa để dừng).</div>
+    <div id="list-chew"></div>
+    <button class="sec mini" id="add-chew">＋ Thêm câu</button>
+    <button class="sec mini" id="test-chew">🔊 Thử một câu ngẫu nhiên</button>
+  </details>
+
+  <details class="card" open>
+    <summary>🚶 Kịch bản khi cháu rời khỏi màn hình</summary>
+    <div class="small">Phát khi không thấy mặt cháu quá thời gian đã đặt ở trên.</div>
+    <div id="list-away"></div>
+    <button class="sec mini" id="add-away">＋ Thêm câu</button>
+    <button class="sec mini" id="test-away">🔊 Thử một câu ngẫu nhiên</button>
+  </details>
+
+  <div class="small">Mọi xử lý nhận diện chạy ngay trên máy, hình ảnh và giọng ghi âm không được gửi đi đâu. Giọng ghi âm lưu trong trình duyệt của thiết bị này. Đặt máy ngang tầm mặt cháu, đủ sáng, thấy rõ miệng.</div>
 </div>
 
 <script type="module">
 import {FaceLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
 
 const $ = id => document.getElementById(id);
-const DEF = {stop:8, rep:15, sens:0.05, vol:1, rate:0.9, voice:'', face:'user', absent:false,
-  phrases:"Gừng ơi, nhai tiếp đi con\nGừng ơi, con nhai cơm đi nào\nCố lên Gừng, nhai nhai nào con\nĐừng ngậm cơm nha Gừng, nhai đi con"};
-let cfg = {...DEF};
-try{ Object.assign(cfg, JSON.parse(localStorage.getItem('chewcfg')||'{}')); }catch(e){}
+const msg = t => { $('msg').textContent = t || ''; };
+const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// ---------- Config ----------
+const DEF_CHEW = ["Gừng ơi, nhai tiếp đi con","Gừng ơi, con nhai cơm đi nào","Cố lên Gừng, nhai nhai nào con","Đừng ngậm cơm nha Gừng, nhai đi con"];
+const DEF_AWAY = ["Gừng ơi, quay lại ngồi ăn cơm đi con","Gừng ơi, con đi đâu đấy, về ăn cơm nào","Ngồi vào bàn ăn tiếp nào Gừng"];
+let cfg = {grace:10, stop:8, rep:15, awayWait:15, awayRep:20, pauseSec:60, sens:0.05, awayOn:true,
+  vol:1, rate:0.9, voice:'', face:'user', mode:'mix'};
+let stored = {};
+try{ stored = JSON.parse(localStorage.getItem('chewcfg')||'{}'); }catch(e){}
+Object.assign(cfg, stored);
+if(typeof stored.absent==='boolean' && stored.awayOn===undefined) cfg.awayOn = stored.absent || true;
+if(!cfg.scripts){
+  const old = typeof stored.phrases==='string' ? stored.phrases.split('\n').map(s=>s.trim()).filter(Boolean) : null;
+  cfg.scripts = {
+    chew: (old&&old.length?old:DEF_CHEW).map(t=>({id:uid(),text:t})),
+    away: DEF_AWAY.map(t=>({id:uid(),text:t}))
+  };
+}
 const save = () => { try{ localStorage.setItem('chewcfg', JSON.stringify(cfg)); }catch(e){} };
+save();
 
-// ---------- UI binding ----------
-const bind = (id, key, out, fmt=v=>v) => {
-  const el=$(id); el.value=cfg[key]; if(out) $(out).textContent=fmt(cfg[key]);
-  el.addEventListener('input',()=>{ cfg[key]=(el.type==='range')?parseFloat(el.value):el.value; if(out)$(out).textContent=fmt(cfg[key]); save(); });
-};
-bind('cStop','stop','oStop'); bind('cRep','rep','oRep'); bind('cSens','sens','oSens',v=>v.toFixed(3));
-bind('cVol','vol','oVol',v=>Math.round(v*100)+'%'); bind('cRate','rate','oRate',v=>v.toFixed(2)+'x');
-bind('cPhrases','phrases'); bind('cFace','face');
-$('cAbsent').checked=cfg.absent; $('cAbsent').onchange=e=>{cfg.absent=e.target.checked;save();};
+const fmtSec = s => s<60 ? s+' giây' : (s%60 ? Math.floor(s/60)+' phút '+(s%60)+' giây' : (s/60)+' phút');
+const fmtClock = ms => { const s=Math.floor(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 
-// ---------- Speech ----------
+function bindR(id, key, out, fmt, after){
+  const el=$(id); el.value=cfg[key]; $(out).textContent=fmt(cfg[key]);
+  el.addEventListener('input',()=>{ cfg[key]=parseFloat(el.value); $(out).textContent=fmt(cfg[key]); save(); after&&after(); });
+}
+const secFmt = v => fmtSec(v);
+const updPauseLabel = () => { $('btnPause').textContent = '⏸ Tạm dừng ' + fmtSec(cfg.pauseSec); };
+bindR('cGrace','grace','oGrace',v=>v?fmtSec(v):'không chờ');
+bindR('cStop','stop','oStop',secFmt);
+bindR('cRep','rep','oRep',secFmt);
+bindR('cAwayWait','awayWait','oAwayWait',secFmt);
+bindR('cAwayRep','awayRep','oAwayRep',secFmt);
+bindR('cPause','pauseSec','oPause',secFmt,updPauseLabel);
+bindR('cSens','sens','oSens',v=>v.toFixed(3));
+bindR('cVol','vol','oVol',v=>Math.round(v*100)+'%',()=>{ gain.gain.value=cfg.vol; });
+bindR('cRate','rate','oRate',v=>v.toFixed(2)+'x');
+updPauseLabel();
+$('cAwayOn').checked=cfg.awayOn; $('cAwayOn').onchange=e=>{cfg.awayOn=e.target.checked;save();};
+$('cMode').value=cfg.mode; $('cMode').onchange=e=>{cfg.mode=e.target.value;save();};
+$('cFace').value=cfg.face; $('cFace').onchange=e=>{cfg.face=e.target.value;save();};
+
+// ---------- Audio (Web Audio để phát giọng ghi âm) ----------
+const AC = window.AudioContext || window.webkitAudioContext;
+const actx = new AC();
+const gain = actx.createGain(); gain.gain.value = cfg.vol; gain.connect(actx.destination);
+let curSrc = null;
+const bufs = new Map(); // id -> AudioBuffer
+
+function unlockAudio(){
+  try{ actx.resume(); }catch(e){}
+  try{
+    const s=actx.createBufferSource(); s.buffer=actx.createBuffer(1,1,22050); s.connect(actx.destination); s.start(0);
+  }catch(e){}
+  try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); }catch(e){}
+}
+function stopSpeech(){
+  try{ speechSynthesis.cancel(); }catch(e){}
+  if(curSrc){ try{ curSrc.stop(); }catch(e){} curSrc=null; }
+}
+function playBuf(buf){
+  stopSpeech();
+  const s=actx.createBufferSource(); s.buffer=buf; s.connect(gain); s.start(0);
+  curSrc=s; s.onended=()=>{ if(curSrc===s) curSrc=null; };
+}
+function decode(blob){
+  return blob.arrayBuffer().then(ab=>new Promise((res,rej)=>{
+    const p=actx.decodeAudioData(ab,res,rej); if(p&&p.catch) p.catch(rej);
+  }));
+}
+
+// ---------- Giọng máy ----------
 let voices=[];
 function loadVoices(){
   voices = speechSynthesis.getVoices();
@@ -127,27 +229,123 @@ function loadVoices(){
   $('cVoice').innerHTML = list.map(v=>`<option value="${v.voiceURI}">${v.name} (${v.lang})</option>`).join('');
   if(cfg.voice && list.some(v=>v.voiceURI===cfg.voice)) $('cVoice').value=cfg.voice; else if(list[0]) cfg.voice=list[0].voiceURI;
   $('voiceHint').textContent = vi.length ? '' :
-    'Chưa thấy giọng tiếng Việt. Vào Cài đặt iPad → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Việt để tải giọng, rồi mở lại app.';
+    'Chưa thấy giọng tiếng Việt. Vào Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Việt để tải giọng, rồi mở lại app. Hoặc dùng giọng của bạn (ghi âm) thì không cần.';
 }
-loadVoices(); speechSynthesis.onvoiceschanged = loadVoices;
+try{ loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }catch(e){}
 $('cVoice').onchange=e=>{cfg.voice=e.target.value;save();};
 
-let lastPhrase='';
-function speak(text){
-  if(!text){
-    const ph=cfg.phrases.split('\n').map(s=>s.trim()).filter(Boolean);
-    if(!ph.length) return;
-    let t; for(let i=0;i<5;i++){ t=ph[Math.floor(Math.random()*ph.length)]; if(t!==lastPhrase||ph.length===1)break; }
-    lastPhrase=t; text=t;
-  }
+function speakText(text){
   const u=new SpeechSynthesisUtterance(text);
   const v=voices.find(v=>v.voiceURI===cfg.voice);
   if(v){u.voice=v;u.lang=v.lang;} else u.lang='vi-VN';
   u.volume=cfg.vol; u.rate=cfg.rate;
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
+  stopSpeech(); speechSynthesis.speak(u);
 }
-const stopSpeech=()=>speechSynthesis.cancel();
-$('btnTest').onclick=()=>speak();
+
+// ---------- Chọn & phát câu ----------
+const lastPicked = {chew:null, away:null};
+function eligible(it){
+  const r=bufs.has(it.id), t=it.text.trim().length>0;
+  return cfg.mode==='tts' ? t : cfg.mode==='rec' ? r : (r||t);
+}
+function playItem(it, forcePreview){
+  const useRec = bufs.has(it.id) && (forcePreview || cfg.mode!=='tts');
+  if(useRec) playBuf(bufs.get(it.id)); else speakText(it.text.trim());
+}
+function say(kind){
+  const pool = cfg.scripts[kind].filter(eligible);
+  if(!pool.length) return false;
+  let it=pool[Math.floor(Math.random()*pool.length)];
+  for(let i=0;i<5 && pool.length>1 && it.id===lastPicked[kind];i++) it=pool[Math.floor(Math.random()*pool.length)];
+  lastPicked[kind]=it.id; playItem(it); return true;
+}
+
+// ---------- IndexedDB lưu ghi âm ----------
+const dbp = new Promise((res,rej)=>{
+  try{
+    const r=indexedDB.open('chewdb',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('rec');
+    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  }catch(e){ rej(e); }
+});
+const dbOp=(mode,fn)=>dbp.then(db=>new Promise((res,rej)=>{
+  const t=db.transaction('rec',mode); const rq=fn(t.objectStore('rec'));
+  t.oncomplete=()=>res(rq&&rq.result); t.onerror=()=>rej(t.error);
+}));
+const recPut=(id,blob)=>dbOp('readwrite',s=>s.put(blob,id));
+const recGet=id=>dbOp('readonly',s=>s.get(id));
+const recDel=id=>dbOp('readwrite',s=>s.delete(id));
+
+async function loadAllRecs(){
+  for(const kind of ['chew','away']) for(const it of cfg.scripts[kind]){
+    try{ const blob=await recGet(it.id); if(blob){ bufs.set(it.id, await decode(blob)); } }catch(e){}
+  }
+  renderScripts();
+}
+
+// ---------- Ghi âm ----------
+let rec=null; // {id, mr, timer}
+async function toggleRecord(id){
+  if(rec){ if(rec.id===id) rec.mr.stop(); return; }
+  if(running){ msg('Hãy dừng theo dõi trước khi ghi âm.'); return; }
+  if(!window.MediaRecorder){ msg('Trình duyệt này không hỗ trợ ghi âm. Hãy cập nhật iPadOS/iOS.'); return; }
+  unlockAudio(); msg('');
+  let stream;
+  try{ stream = await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch(e){ msg('Không có quyền dùng micro. Vào Cài đặt → Safari → Micro để cho phép.'); return; }
+  const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
+  const mr=new MediaRecorder(stream, mime?{mimeType:mime}:undefined);
+  const chunks=[];
+  mr.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); };
+  mr.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop());
+    clearTimeout(rec&&rec.timer); rec=null;
+    try{
+      const blob=new Blob(chunks,{type:mr.mimeType||mime||'audio/mp4'});
+      const buf=await decode(blob);
+      await recPut(id,blob); bufs.set(id,buf); msg('Đã ghi âm xong, bấm ▶ để nghe lại.');
+    }catch(e){ msg('Không lưu được bản ghi âm. Thử ghi lại.'); }
+    renderScripts();
+  };
+  mr.start();
+  rec={id,mr,timer:setTimeout(()=>{ try{mr.stop();}catch(e){} },15000)};
+  renderScripts();
+}
+
+// ---------- Giao diện danh sách câu ----------
+function mkBtn(label, cls, onclick){
+  const b=document.createElement('button'); b.textContent=label; b.className=cls; b.onclick=onclick; return b;
+}
+function renderScripts(){
+  for(const kind of ['chew','away']){
+    const box=$('list-'+kind); box.innerHTML='';
+    cfg.scripts[kind].forEach((it,idx)=>{
+      const row=document.createElement('div'); row.className='item';
+      const inp=document.createElement('input'); inp.type='text'; inp.value=it.text; inp.placeholder='Nội dung câu nói';
+      inp.oninput=()=>{ it.text=inp.value; save(); };
+      row.appendChild(inp);
+      const has=bufs.has(it.id), isRec=rec&&rec.id===it.id;
+      row.appendChild(mkBtn(isRec?'⏹ Dừng':(has?'🎙 Ghi lại':'🎙 Ghi âm'), 'mini '+(isRec?'recording':'sec'), ()=>toggleRecord(it.id)));
+      row.appendChild(mkBtn('▶ Nghe','mini sec',()=>{ unlockAudio(); if(has||it.text.trim()) playItem(it,true); }));
+      if(has){
+        const tag=document.createElement('span'); tag.className='tag'; tag.textContent='✓ đã ghi'; row.appendChild(tag);
+        row.appendChild(mkBtn('🗑 Xoá ghi âm','mini sec',async()=>{ try{await recDel(it.id);}catch(e){} bufs.delete(it.id); renderScripts(); }));
+      }
+      row.appendChild(mkBtn('✕','mini sec',async()=>{
+        if(rec&&rec.id===it.id) return;
+        try{await recDel(it.id);}catch(e){} bufs.delete(it.id);
+        cfg.scripts[kind].splice(idx,1); save(); renderScripts();
+      }));
+      box.appendChild(row);
+    });
+  }
+}
+for(const kind of ['chew','away']){
+  $('add-'+kind).onclick=()=>{ cfg.scripts[kind].push({id:uid(),text:''}); save(); renderScripts(); };
+  $('test-'+kind).onclick=()=>{ unlockAudio(); msg(''); if(!say(kind)) msg('Chưa có câu nào phù hợp với kiểu giọng đã chọn (hãy ghi âm hoặc nhập chữ).'); };
+}
+renderScripts();
+dbp.then(loadAllRecs).catch(()=>{ msg('Không dùng được bộ nhớ ghi âm (có thể đang ở chế độ riêng tư). Vẫn dùng được giọng máy.'); });
 
 // ---------- Face landmarker ----------
 let landmarker=null, running=false, stream=null, wakeLock=null;
@@ -159,11 +357,12 @@ async function initModel(){
   catch(e){ landmarker = await FaceLandmarker.createFromOptions(fileset, opts("CPU")); }
 }
 
-// ---------- Detection state ----------
+// ---------- Trạng thái nhận diện ----------
 const HIST=6000, WIN=3000;
-let samples=[]; // {t, j, l}
-let lastChew=0, lastAlert=0, alerting=false, faceSince=0, faceLostAt=0, pausedUntil=0;
-let totalChewMs=0, lastFrame=0, alertCount=0, startedAt=0, lastAbsentAlert=0;
+let samples=[];
+let startAt=0, lastChew=0, lastChewReal=0, lastAlert=0, alerting=false;
+let faceLostAt=0, lastAway=0, awayAlerting=false, pausedUntil=0;
+let totalChewMs=0, lastFrame=0, alertCount=0;
 
 function analyse(key, now){
   const w = samples.filter(s=>now-s.t<=WIN);
@@ -177,52 +376,62 @@ function analyse(key, now){
   }
   return {amp,cross};
 }
-
 function setBadge(text, cls){ const b=$('badge'); b.textContent=text; b.className='badge '+cls; }
-const fmt = ms => { const s=Math.floor(ms/1000); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+function bumpAlert(){ alertCount++; $('sAlerts').textContent=alertCount; }
 
 function handle(res, now){
   const dt = lastFrame? Math.min(now-lastFrame,200):0; lastFrame=now;
   const bs = res.faceBlendshapes && res.faceBlendshapes[0];
   const paused = now < pausedUntil;
+  const warm = now < startAt;
   let amp=0;
 
   if(bs){
+    if(faceLostAt){ faceLostAt=0; if(awayAlerting){ awayAlerting=false; stopSpeech(); } lastChew=now; }
     const m={}; for(const c of bs.categories) m[c.categoryName]=c.score;
     samples.push({t:now, j:m.jawOpen||0, l:(m.jawLeft||0)+(m.jawRight||0)});
     while(samples.length && now-samples[0].t>HIST) samples.shift();
-    faceLostAt=0; if(!faceSince) faceSince=now;
     const a=analyse('j',now), b=analyse('l',now);
     amp=Math.max(a.amp,b.amp);
     const chewing=(a.amp>=cfg.sens&&a.cross>=2)||(b.amp>=cfg.sens&&b.cross>=2);
-    if(chewing){
-      lastChew=now; totalChewMs+=dt;
+    if(chewing){ lastChewReal=now; totalChewMs+=dt; }
+
+    if(warm){
+      lastChew=now; setBadge('Chuẩn bị… '+Math.ceil((startAt-now)/1000)+'s','pause');
+    } else if(paused){
+      lastChew=now; setBadge('Tạm dừng','pause');
+    } else if(chewing){
+      lastChew=now;
       if(alerting){ alerting=false; stopSpeech(); }
-      setBadge(paused?'Tạm dừng':'Đang nhai ✓', paused?'pause':'ok');
+      setBadge('Đang nhai ✓','ok');
     } else {
       const idle=now-lastChew;
-      if(paused){ setBadge('Tạm dừng','pause'); }
-      else if(idle>cfg.stop*1000){
+      if(idle>cfg.stop*1000){
         setBadge('Ngừng nhai!','bad');
-        if(!alerting || now-lastAlert>cfg.rep*1000){ speak(); lastAlert=now; alerting=true; alertCount++; $('sAlerts').textContent=alertCount; }
+        if(!alerting || now-lastAlert>cfg.rep*1000){ say('chew'); lastAlert=now; alerting=true; bumpAlert(); }
       } else setBadge('Chờ… '+Math.max(0,Math.ceil(cfg.stop-idle/1000))+'s','warn');
     }
   } else {
-    samples=[]; faceSince=0;
-    if(!faceLostAt) faceLostAt=now;
-    lastChew=Math.max(lastChew, now); // don't accumulate "idle" while face missing
-    if(paused) setBadge('Tạm dừng','pause'); else setBadge('Không thấy mặt','warn');
-    if(cfg.absent && !paused && now-faceLostAt>15000 && now-lastAbsentAlert>cfg.rep*1000){
-      lastAbsentAlert=now; speak(); alertCount++; $('sAlerts').textContent=alertCount;
-    }
+    samples=[];
+    if(alerting){ alerting=false; stopSpeech(); }
+    if(!faceLostAt || warm || paused) faceLostAt=now;
+    lastChew=now;
+    const away=now-faceLostAt;
+    if(warm) setBadge('Chuẩn bị… '+Math.ceil((startAt-now)/1000)+'s','pause');
+    else if(paused) setBadge('Tạm dừng','pause');
+    else if(!cfg.awayOn) setBadge('Không thấy mặt','warn');
+    else if(away>cfg.awayWait*1000){
+      setBadge('Rời khỏi màn hình!','bad');
+      if(!awayAlerting || now-lastAway>cfg.awayRep*1000){ say('away'); lastAway=now; awayAlerting=true; bumpAlert(); }
+    } else setBadge('Không thấy mặt… '+Math.max(0,Math.ceil(cfg.awayWait-away/1000))+'s','warn');
   }
   $('sAmp').textContent=amp.toFixed(2);
-  $('sTotal').textContent=fmt(totalChewMs);
-  $('sLast').textContent = lastChew && bs ? ((now-lastChew)/1000).toFixed(0)+' giây trước' : '–';
+  $('sTotal').textContent=fmtClock(totalChewMs);
+  $('sLast').textContent = lastChewReal ? Math.round((now-lastChewReal)/1000)+' giây trước' : '–';
   drawChart(now);
 }
 
-// ---------- Chart ----------
+// ---------- Biểu đồ ----------
 const cv=$('chart'), cx=cv.getContext('2d');
 function drawChart(now){
   const W=cv.width,H=cv.height; cx.clearRect(0,0,W,H);
@@ -230,7 +439,6 @@ function drawChart(now){
   cx.strokeStyle='#2ecc71'; cx.lineWidth=2; cx.beginPath();
   samples.forEach((s,i)=>{ const x=W-(now-s.t)/HIST*W, y=H-(s.j/top)*(H-6)-3; i?cx.lineTo(x,y):cx.moveTo(x,y); });
   cx.stroke();
-  // ngưỡng: đường đứt = biên độ tối thiểu, vẽ quanh giá trị trung bình gần nhất
   const w=samples.filter(s=>now-s.t<=WIN); if(w.length){
     const mean=w.reduce((a,s)=>a+s.j,0)/w.length;
     cx.setLineDash([6,6]); cx.strokeStyle='#f5a623'; cx.lineWidth=1;
@@ -239,20 +447,22 @@ function drawChart(now){
   }
 }
 
-// ---------- Loop / controls ----------
+// ---------- Vòng lặp & nút điều khiển ----------
 let lastVT=-1;
 function loop(){
   if(!running) return;
   const v=$('v');
   if(v.readyState>=2 && v.currentTime!==lastVT){
     lastVT=v.currentTime;
-    try{ handle(landmarker.detectForVideo(v, performance.now()), performance.now()); }catch(e){ console.error(e); }
+    try{ const n=performance.now(); handle(landmarker.detectForVideo(v, n), n); }catch(e){ console.error(e); }
   }
   requestAnimationFrame(loop);
 }
 
 async function start(){
-  $('btnStart').disabled=true; setBadge('Đang tải mô hình…','warn');
+  unlockAudio(); // phải gọi ngay trong lúc chạm nút, trước mọi thao tác chờ
+  if(rec){ msg('Đang ghi âm, hãy dừng ghi âm trước.'); return; }
+  msg(''); $('btnStart').disabled=true; setBadge('Đang tải mô hình…','warn');
   try{
     if(!landmarker) await initModel();
     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:cfg.face,width:{ideal:640},height:{ideal:480}},audio:false});
@@ -261,10 +471,10 @@ async function start(){
   }catch(e){
     setBadge('Lỗi: '+(e.message||e),'bad'); $('btnStart').disabled=false; return;
   }
-  // mở khoá âm thanh trên iOS (cần thao tác chạm)
-  const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u);
   try{ wakeLock=await navigator.wakeLock.request('screen'); }catch(e){}
-  running=true; samples=[]; lastChew=performance.now(); totalChewMs=0; alertCount=0; alerting=false; lastFrame=0;
+  running=true; samples=[]; totalChewMs=0; alertCount=0; alerting=false; awayAlerting=false; lastFrame=0;
+  lastChewReal=0; faceLostAt=0; pausedUntil=0;
+  startAt=performance.now()+cfg.grace*1000; lastChew=performance.now();
   $('sAlerts').textContent=0;
   $('btnStart').textContent='■ Dừng theo dõi'; $('btnStart').classList.add('stop'); $('btnStart').disabled=false; $('btnPause').disabled=false;
   loop();
@@ -273,11 +483,11 @@ function stop(){
   running=false; stopSpeech();
   if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
   try{ wakeLock&&wakeLock.release(); }catch(e){}
-  $('v').srcObject=null; setBadge('Đã dừng',''); 
+  $('v').srcObject=null; setBadge('Đã dừng','');
   $('btnStart').textContent='▶ Bắt đầu theo dõi'; $('btnStart').classList.remove('stop'); $('btnPause').disabled=true;
 }
 $('btnStart').onclick=()=> running? stop() : start();
-$('btnPause').onclick=()=>{ pausedUntil=performance.now()+60000; alerting=false; stopSpeech(); };
+$('btnPause').onclick=()=>{ pausedUntil=performance.now()+cfg.pauseSec*1000; alerting=false; awayAlerting=false; stopSpeech(); };
 document.addEventListener('visibilitychange',async()=>{
   if(running && document.visibilityState==='visible'){ try{ wakeLock=await navigator.wakeLock.request('screen'); }catch(e){} }
 });
