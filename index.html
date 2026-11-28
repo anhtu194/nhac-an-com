@@ -14,8 +14,12 @@
   h1{font-size:20px;margin:14px 0 10px}
   .wrap{max-width:980px;margin:0 auto}
   .stage{position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3}
-  video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-  .badge{position:absolute;left:12px;top:12px;padding:8px 16px;border-radius:999px;font-weight:700;font-size:20px;background:#333;transition:background .2s}
+  .stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+  .stage video{object-fit:cover}
+  .stage canvas{pointer-events:none}
+  .stage.mir video,.stage.mir canvas{transform:scaleX(-1)}
+  .stage.pick{outline:4px solid var(--acc);outline-offset:-4px;cursor:crosshair}
+  .badge{position:absolute;left:12px;top:12px;padding:8px 16px;border-radius:999px;font-weight:700;font-size:20px;background:#333;transition:background .2s;z-index:2}
   .badge.ok{background:var(--ok);color:#06220f}.badge.warn{background:var(--warn);color:#2b1a00}.badge.bad{background:var(--bad);color:#fff}
   .badge.pause{background:var(--acc);color:#002040}
   .row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
@@ -27,28 +31,32 @@
   .card{background:var(--card);border-radius:14px;padding:14px;margin:12px 0}
   .stats{display:flex;gap:18px;flex-wrap:wrap;color:var(--mut);font-size:14px}
   .stats b{color:var(--tx)}
-  canvas{width:100%;height:90px;display:block;background:#10161d;border-radius:8px}
+  #chart{width:100%;height:90px;display:block;background:#10161d;border-radius:8px}
   label{display:block;margin:12px 0 4px;color:var(--mut);font-size:14px}
   input[type=range]{width:100%}
   textarea,select,input[type=text]{width:100%;background:#10161d;color:var(--tx);border:1px solid #2c3746;border-radius:10px;padding:10px;font:inherit}
   .val{color:var(--tx);font-weight:700}
   .small{font-size:13px;color:var(--mut)}
   summary{font-weight:700;cursor:pointer;padding:4px 0}
-  h2{font-size:16px;margin:4px 0 2px}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
   @media(max-width:700px){.grid{grid-template-columns:1fr}}
   .item{display:flex;gap:6px;align-items:center;margin:8px 0;flex-wrap:wrap}
   .item input[type=text]{flex:1;min-width:200px;width:auto}
   .tag{color:var(--ok);font-size:13px;white-space:nowrap}
   #msg{color:var(--warn);font-size:14px;min-height:20px;margin:4px 0}
+  .thumbs{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+  .th{position:relative}
+  .th img{width:64px;height:64px;border-radius:10px;object-fit:cover;display:block;border:2px solid #2c3746}
+  .th button{position:absolute;top:-8px;right:-8px;padding:0;width:26px;height:26px;min-height:0;border-radius:50%;font-size:12px;background:var(--bad);color:#fff}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>🍚 Nhắc ăn cơm</h1>
 
-  <div class="stage">
+  <div class="stage" id="stage">
     <video id="v" playsinline muted autoplay></video>
+    <canvas id="ov"></canvas>
     <div id="badge" class="badge">Chưa bắt đầu</div>
   </div>
 
@@ -64,10 +72,38 @@
       <span>Tổng thời gian nhai: <b id="sTotal">0:00</b></span>
       <span>Số lần cảnh báo: <b id="sAlerts">0</b></span>
       <span>Tín hiệu hàm: <b id="sAmp">0.00</b></span>
+      <span>Độ khác biệt khuôn mặt: <b id="sDist">–</b></span>
     </div>
     <canvas id="chart" width="900" height="90"></canvas>
     <div class="small">Đường xanh = độ mở hàm. Hai đường đứt = ngưỡng nhạy. Khi hàm dao động rộng hơn khoảng giữa hai đường đứt thì được tính là đang nhai.</div>
   </div>
+
+  <details class="card" open>
+    <summary>👧 Người cần theo dõi</summary>
+    <div class="small">Dùng khi trong khung hình có nhiều người. Thêm 2–5 ảnh rõ mặt của cháu (nhìn thẳng, hơi nghiêng, đủ sáng) hoặc chạm chọn mặt cháu trực tiếp trên camera. Ảnh chỉ xử lý trên máy; app chỉ lưu dãy số đặc trưng khuôn mặt và ảnh thu nhỏ 64px.</div>
+    <div id="thumbs" class="thumbs"></div>
+    <div class="row">
+      <button class="sec" id="btnPhoto">🖼 Thêm ảnh từ thư viện</button>
+      <button class="sec" id="btnPick">👆 Chạm chọn mặt trên camera</button>
+      <input type="file" id="filePhoto" accept="image/*" multiple hidden>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center">
+      <input type="checkbox" id="cIdOn"> Chỉ theo dõi đúng người đã đăng ký
+    </label>
+    <div class="grid">
+      <div>
+        <label>Độ khắt khe nhận dạng: <span class="val" id="oThr"></span></label>
+        <input type="range" id="cThr" min="0.35" max="0.80" step="0.01">
+        <div class="small">Thấp = khắt khe (ít nhận nhầm người khác nhưng dễ bỏ sót cháu). Cao = dễ dãi. Xem "Độ khác biệt khuôn mặt" ở trên: khi cháu ngồi đó, số này phải thấp hơn ngưỡng.</div>
+      </div>
+      <div>
+        <label>Mất dấu nếu không xác nhận được sau: <span class="val" id="oLock"></span></label>
+        <input type="range" id="cLock" min="3" max="60" step="1">
+        <div class="small">Khi cháu cúi hoặc quay mặt, app vẫn bám theo vị trí trong khoảng thời gian này rồi mới coi là mất người.</div>
+      </div>
+    </div>
+    <div class="small" id="idStat"></div>
+  </details>
 
   <details class="card" open>
     <summary>⏱ Thời gian</summary>
@@ -94,7 +130,7 @@
     <input type="range" id="cSens" min="0.01" max="0.30" step="0.005">
     <div class="small">Nhỏ = nhạy hơn. Chỉnh sao cho lúc cháu nhai thì đường xanh vượt khoảng giữa hai đường đứt, lúc ngồi yên thì nằm trong khoảng đó.</div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:12px">
-      <input type="checkbox" id="cAwayOn"> Bật cảnh báo khi cháu rời khỏi màn hình (không còn thấy mặt)
+      <input type="checkbox" id="cAwayOn"> Bật cảnh báo khi cháu rời khỏi màn hình (không còn thấy đúng người)
     </label>
   </details>
 
@@ -133,13 +169,13 @@
 
   <details class="card" open>
     <summary>🚶 Kịch bản khi cháu rời khỏi màn hình</summary>
-    <div class="small">Phát khi không thấy mặt cháu quá thời gian đã đặt ở trên.</div>
+    <div class="small">Phát khi không thấy đúng người quá thời gian đã đặt ở trên.</div>
     <div id="list-away"></div>
     <button class="sec mini" id="add-away">＋ Thêm câu</button>
     <button class="sec mini" id="test-away">🔊 Thử một câu ngẫu nhiên</button>
   </details>
 
-  <div class="small">Mọi xử lý nhận diện chạy ngay trên máy, hình ảnh và giọng ghi âm không được gửi đi đâu. Giọng ghi âm lưu trong trình duyệt của thiết bị này. Đặt máy ngang tầm mặt cháu, đủ sáng, thấy rõ miệng.</div>
+  <div class="small">Mọi xử lý nhận diện chạy ngay trên máy, hình ảnh và giọng ghi âm không được gửi đi đâu. Mẫu khuôn mặt và giọng ghi âm lưu trong trình duyệt của thiết bị này. Đặt máy ngang tầm mặt cháu, đủ sáng, thấy rõ miệng.</div>
 </div>
 
 <script type="module">
@@ -148,16 +184,17 @@ import {FaceLandmarker, FilesetResolver} from "https://cdn.jsdelivr.net/npm/@med
 const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t || ''; };
 const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const video = $('v'), stage = $('stage');
 
 // ---------- Config ----------
 const DEF_CHEW = ["Gừng ơi, nhai tiếp đi con","Gừng ơi, con nhai cơm đi nào","Cố lên Gừng, nhai nhai nào con","Đừng ngậm cơm nha Gừng, nhai đi con"];
 const DEF_AWAY = ["Gừng ơi, quay lại ngồi ăn cơm đi con","Gừng ơi, con đi đâu đấy, về ăn cơm nào","Ngồi vào bàn ăn tiếp nào Gừng"];
 let cfg = {grace:10, stop:8, rep:15, awayWait:15, awayRep:20, pauseSec:60, sens:0.05, awayOn:true,
-  vol:1, rate:0.9, voice:'', face:'user', mode:'mix'};
+  vol:1, rate:0.9, voice:'', face:'user', mode:'mix', idOn:true, idThr:0.55, lockSec:12};
 let stored = {};
 try{ stored = JSON.parse(localStorage.getItem('chewcfg')||'{}'); }catch(e){}
 Object.assign(cfg, stored);
-if(typeof stored.absent==='boolean' && stored.awayOn===undefined) cfg.awayOn = stored.absent || true;
+if(typeof stored.absent==='boolean' && stored.awayOn===undefined) cfg.awayOn = true;
 if(!cfg.scripts){
   const old = typeof stored.phrases==='string' ? stored.phrases.split('\n').map(s=>s.trim()).filter(Boolean) : null;
   cfg.scripts = {
@@ -184,25 +221,30 @@ bindR('cAwayWait','awayWait','oAwayWait',secFmt);
 bindR('cAwayRep','awayRep','oAwayRep',secFmt);
 bindR('cPause','pauseSec','oPause',secFmt,updPauseLabel);
 bindR('cSens','sens','oSens',v=>v.toFixed(3));
+bindR('cThr','idThr','oThr',v=>v.toFixed(2));
+bindR('cLock','lockSec','oLock',secFmt);
 bindR('cVol','vol','oVol',v=>Math.round(v*100)+'%',()=>{ gain.gain.value=cfg.vol; });
 bindR('cRate','rate','oRate',v=>v.toFixed(2)+'x');
 updPauseLabel();
 $('cAwayOn').checked=cfg.awayOn; $('cAwayOn').onchange=e=>{cfg.awayOn=e.target.checked;save();};
 $('cMode').value=cfg.mode; $('cMode').onchange=e=>{cfg.mode=e.target.value;save();};
 $('cFace').value=cfg.face; $('cFace').onchange=e=>{cfg.face=e.target.value;save();};
+$('cIdOn').checked=cfg.idOn;
+$('cIdOn').onchange=e=>{
+  cfg.idOn=e.target.checked; save(); track=null;
+  if(cfg.idOn && enrolled.length && !FA) ensureFA().catch(()=>msg('Không tải được bộ nhận dạng.'));
+};
 
 // ---------- Audio (Web Audio để phát giọng ghi âm) ----------
 const AC = window.AudioContext || window.webkitAudioContext;
 const actx = new AC();
 const gain = actx.createGain(); gain.gain.value = cfg.vol; gain.connect(actx.destination);
 let curSrc = null;
-const bufs = new Map(); // id -> AudioBuffer
+const bufs = new Map();
 
 function unlockAudio(){
   try{ actx.resume(); }catch(e){}
-  try{
-    const s=actx.createBufferSource(); s.buffer=actx.createBuffer(1,1,22050); s.connect(actx.destination); s.start(0);
-  }catch(e){}
+  try{ const s=actx.createBufferSource(); s.buffer=actx.createBuffer(1,1,22050); s.connect(actx.destination); s.start(0); }catch(e){}
   try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); }catch(e){}
 }
 function stopSpeech(){
@@ -284,7 +326,7 @@ async function loadAllRecs(){
 }
 
 // ---------- Ghi âm ----------
-let rec=null; // {id, mr, timer}
+let rec=null;
 async function toggleRecord(id){
   if(rec){ if(rec.id===id) rec.mr.stop(); return; }
   if(running){ msg('Hãy dừng theo dõi trước khi ghi âm.'); return; }
@@ -347,17 +389,192 @@ for(const kind of ['chew','away']){
 renderScripts();
 dbp.then(loadAllRecs).catch(()=>{ msg('Không dùng được bộ nhớ ghi âm (có thể đang ở chế độ riêng tư). Vẫn dùng được giọng máy.'); });
 
+// ---------- Nhận dạng đúng người (face-api, tải khi cần) ----------
+const FA_VER='1.7.15';
+const FA_URL=`https://cdn.jsdelivr.net/npm/@vladmandic/face-api@${FA_VER}/dist/face-api.esm.js`;
+const FA_MODELS=`https://cdn.jsdelivr.net/npm/@vladmandic/face-api@${FA_VER}/model/`;
+let FA=null, faLoading=null;
+function ensureFA(){
+  if(FA) return Promise.resolve(FA);
+  if(!faLoading) faLoading=(async()=>{
+    const mod=await import(FA_URL);
+    const f = mod.nets ? mod : (mod.default||mod);
+    try{ await f.tf.setBackend('webgl'); }catch(e){ try{ await f.tf.setBackend('cpu'); }catch(e2){} }
+    await f.tf.ready();
+    await Promise.all([
+      f.nets.tinyFaceDetector.loadFromUri(FA_MODELS),
+      f.nets.faceLandmark68TinyNet.loadFromUri(FA_MODELS),
+      f.nets.faceRecognitionNet.loadFromUri(FA_MODELS)
+    ]);
+    FA=f; return f;
+  })().catch(e=>{ faLoading=null; throw e; });
+  return faLoading;
+}
+const detOpts = size => new FA.TinyFaceDetectorOptions({inputSize:size, scoreThreshold:0.4});
+
+// mẫu khuôn mặt đã đăng ký
+let enrolled=[];
+try{ enrolled=JSON.parse(localStorage.getItem('chewtarget')||'[]').map(r=>({d:new Float32Array(r.d), th:r.th})); }catch(e){}
+function saveTarget(){
+  try{ localStorage.setItem('chewtarget', JSON.stringify(enrolled.map(e=>({d:Array.from(e.d),th:e.th})))); }
+  catch(e){ msg('Không lưu được mẫu nhận dạng (hết dung lượng trình duyệt?).'); }
+}
+function dist128(a,b){ let s=0; for(let i=0;i<a.length;i++){ const d=a[i]-b[i]; s+=d*d; } return Math.sqrt(s); }
+function minDist(desc){ let m=9; for(const e of enrolled){ const d=dist128(desc,e.d); if(d<m) m=d; } return m; }
+
+function thumbFrom(src, box){
+  const W=src.videoWidth||src.width, H=src.videoHeight||src.height;
+  const s=Math.max(box.width,box.height)*1.5, cx=box.x+box.width/2, cy=box.y+box.height/2;
+  const c=document.createElement('canvas'); c.width=c.height=64;
+  const g=c.getContext('2d'); g.fillStyle='#000'; g.fillRect(0,0,64,64);
+  const x0=cx-s/2, y0=cy-s/2;
+  const sx=Math.max(0,x0), sy=Math.max(0,y0), ex=Math.min(W,x0+s), ey=Math.min(H,y0+s);
+  if(ex>sx && ey>sy) g.drawImage(src, sx, sy, ex-sx, ey-sy, (sx-x0)/s*64, (sy-y0)/s*64, (ex-sx)/s*64, (ey-sy)/s*64);
+  return c.toDataURL('image/jpeg',0.7);
+}
+function renderThumbs(){
+  const box=$('thumbs'); box.innerHTML='';
+  enrolled.forEach((e,i)=>{
+    const w=document.createElement('div'); w.className='th';
+    const im=document.createElement('img'); im.src=e.th; w.appendChild(im);
+    w.appendChild(mkBtn('✕','',()=>{ enrolled.splice(i,1); saveTarget(); track=null; renderThumbs(); }));
+    box.appendChild(w);
+  });
+  $('idStat').textContent = enrolled.length
+    ? `Đã có ${enrolled.length} mẫu khuôn mặt (tối đa 8).`
+    : 'Chưa có mẫu nào: app sẽ theo dõi khuôn mặt lớn nhất trong khung hình.';
+}
+renderThumbs();
+
+function loadImage(file){
+  return new Promise((res,rej)=>{
+    const u=URL.createObjectURL(file), im=new Image();
+    im.onload=()=>{ URL.revokeObjectURL(u); res(im); }; im.onerror=rej; im.src=u;
+  });
+}
+$('btnPhoto').onclick=()=>$('filePhoto').click();
+$('filePhoto').onchange=async e=>{
+  const files=[...e.target.files]; e.target.value='';
+  if(!files.length) return;
+  msg('Đang tải bộ nhận dạng (lần đầu cần mạng, vài MB)…');
+  let f; try{ f=await ensureFA(); }catch(err){ msg('Không tải được bộ nhận dạng: '+(err.message||err)); return; }
+  let ok=0, fail=0, multi=0;
+  for(const file of files){
+    if(enrolled.length>=8){ msg('Đã đủ 8 mẫu, hãy xoá bớt nếu muốn thêm.'); break; }
+    msg(`Đang xử lý ảnh ${ok+fail+1}/${files.length}…`);
+    try{
+      const im=await loadImage(file);
+      const sc=Math.min(1, 960/Math.max(im.naturalWidth,im.naturalHeight));
+      const c=document.createElement('canvas'); c.width=Math.round(im.naturalWidth*sc); c.height=Math.round(im.naturalHeight*sc);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      const dets=await f.detectAllFaces(c, detOpts(512)).withFaceLandmarks(true).withFaceDescriptors();
+      if(!dets.length){ fail++; continue; }
+      if(dets.length>1) multi++;
+      dets.sort((a,b)=>b.detection.box.width*b.detection.box.height - a.detection.box.width*a.detection.box.height);
+      enrolled.push({d:dets[0].descriptor, th:thumbFrom(c, dets[0].detection.box)}); ok++;
+    }catch(err){ fail++; }
+  }
+  saveTarget(); renderThumbs(); track=null;
+  cfg.idOn=true; $('cIdOn').checked=true; save();
+  let t=`Đã thêm ${ok} mẫu.`;
+  if(fail) t+=` ${fail} ảnh không thấy rõ mặt.`;
+  if(multi) t+=` ${multi} ảnh có nhiều người: app lấy khuôn mặt lớn nhất, hãy kiểm tra ảnh thu nhỏ có đúng cháu không.`;
+  msg(t);
+};
+
 // ---------- Face landmarker ----------
 let landmarker=null, running=false, stream=null, wakeLock=null;
 async function initModel(){
   const fileset = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
   const opts = d => ({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",delegate:d},
-    runningMode:"VIDEO", numFaces:1, outputFaceBlendshapes:true});
+    runningMode:"VIDEO", numFaces:4, outputFaceBlendshapes:true});
   try{ landmarker = await FaceLandmarker.createFromOptions(fileset, opts("GPU")); }
   catch(e){ landmarker = await FaceLandmarker.createFromOptions(fileset, opts("CPU")); }
 }
+function parseFaces(res){
+  const vw=video.videoWidth, vh=video.videoHeight, out=[];
+  (res.faceLandmarks||[]).forEach((lm,i)=>{
+    let x0=1,y0=1,x1=0,y1=0;
+    for(const p of lm){ if(p.x<x0)x0=p.x; if(p.x>x1)x1=p.x; if(p.y<y0)y0=p.y; if(p.y>y1)y1=p.y; }
+    const x=x0*vw, y=y0*vh, w=(x1-x0)*vw, h=(y1-y0)*vh;
+    out.push({x,y,w,h,cx:x+w/2,cy:y+h/2,size:w,bs:res.faceBlendshapes&&res.faceBlendshapes[i]});
+  });
+  return out;
+}
+const nearestFace=(faces,cx,cy,maxD)=>{
+  let b=null,bd=1e9; for(const f of faces){ const d=Math.hypot(f.cx-cx,f.cy-cy); if(d<bd){bd=d;b=f;} }
+  return bd<=maxD ? b : null;
+};
 
-// ---------- Trạng thái nhận diện ----------
+// ---------- Theo dõi đúng người ----------
+const useId = () => cfg.idOn && enrolled.length>0 && !!FA;
+let latestFaces=[], track=null, lastConfirm=0, lastDist=null, idBusy=false, lastId=0;
+
+function chooseTarget(faces, now){
+  if(!faces.length) return null;
+  if(!useId()) return faces.reduce((a,b)=>(b.w*b.h>a.w*a.h)?b:a);
+  if(track && now-lastConfirm>cfg.lockSec*1000) track=null;
+  if(!track) return null;
+  const f=nearestFace(faces, track.cx, track.cy, track.size*0.9);
+  if(f) track={cx:f.cx,cy:f.cy,size:f.size};
+  return f;
+}
+async function identify(){
+  idBusy=true;
+  try{
+    const dets=await FA.detectAllFaces(video, detOpts(320)).withFaceLandmarks(true).withFaceDescriptors();
+    if(running) applyId(dets, performance.now());
+  }catch(e){ console.error(e); }
+  finally{ idBusy=false; lastId=performance.now(); }
+}
+function applyId(dets, now){
+  if(!latestFaces.length || !dets.length){ lastDist=null; return; }
+  let best=null;
+  for(const d of dets){
+    const b=d.detection.box, dist=minDist(d.descriptor);
+    if(!best || dist<best.dist) best={cx:b.x+b.width/2, cy:b.y+b.height/2, w:b.width, dist};
+  }
+  lastDist=best.dist;
+  if(best.dist<cfg.idThr){
+    const f=nearestFace(latestFaces, best.cx, best.cy, best.w*0.8);
+    if(f){
+      if(track && Math.hypot(track.cx-f.cx,track.cy-f.cy)>f.size*0.6) samples=[];
+      track={cx:f.cx,cy:f.cy,size:f.size}; lastConfirm=now;
+    }
+  }
+}
+
+// chạm chọn mặt trên camera để lấy mẫu
+let pickMode=false;
+$('btnPick').onclick=()=>{
+  if(!running){ msg('Hãy bấm "Bắt đầu theo dõi" trước, rồi chạm vào mặt cháu trên khung hình.'); return; }
+  pickMode=!pickMode; stage.classList.toggle('pick',pickMode);
+  msg(pickMode?'Chạm vào mặt cháu trên khung hình camera…':'');
+};
+stage.addEventListener('click', async e=>{
+  if(!pickMode||!running) return;
+  const r=stage.getBoundingClientRect();
+  let fx=(e.clientX-r.left)/r.width; if(cfg.face==='user') fx=1-fx;
+  const vx=fx*video.videoWidth, vy=(e.clientY-r.top)/r.height*video.videoHeight;
+  const face=latestFaces.find(f=>vx>=f.x&&vx<=f.x+f.w&&vy>=f.y&&vy<=f.y+f.h);
+  if(!face){ msg('Không thấy khuôn mặt tại chỗ vừa chạm, thử lại.'); return; }
+  pickMode=false; stage.classList.remove('pick'); msg('Đang lấy mẫu…');
+  try{
+    const f=await ensureFA();
+    const dets=await f.detectAllFaces(video, detOpts(416)).withFaceLandmarks(true).withFaceDescriptors();
+    let best=null,bd=1e9;
+    for(const d of dets){ const b=d.detection.box, dd=Math.hypot(b.x+b.width/2-face.cx, b.y+b.height/2-face.cy); if(dd<bd){bd=dd;best=d;} }
+    if(!best || bd>face.size*0.8){ msg('Chưa nhận được khuôn mặt đó, hãy thử lại khi cháu nhìn thẳng.'); return; }
+    if(enrolled.length>=8){ msg('Đã đủ 8 mẫu, hãy xoá bớt nếu muốn thêm.'); return; }
+    enrolled.push({d:best.descriptor, th:thumbFrom(video, best.detection.box)});
+    saveTarget(); renderThumbs();
+    cfg.idOn=true; $('cIdOn').checked=true; save();
+    track={cx:face.cx,cy:face.cy,size:face.size}; lastConfirm=performance.now(); samples=[];
+    msg('Đã thêm mẫu từ camera và đang theo dõi người này.');
+  }catch(err){ msg('Lỗi lấy mẫu: '+(err.message||err)); }
+});
+
+// ---------- Trạng thái nhận diện nhai ----------
 const HIST=6000, WIN=3000;
 let samples=[];
 let startAt=0, lastChew=0, lastChewReal=0, lastAlert=0, alerting=false;
@@ -379,9 +596,11 @@ function analyse(key, now){
 function setBadge(text, cls){ const b=$('badge'); b.textContent=text; b.className='badge '+cls; }
 function bumpAlert(){ alertCount++; $('sAlerts').textContent=alertCount; }
 
-function handle(res, now){
+function handle(faces, now){
+  latestFaces=faces;
   const dt = lastFrame? Math.min(now-lastFrame,200):0; lastFrame=now;
-  const bs = res.faceBlendshapes && res.faceBlendshapes[0];
+  const target=chooseTarget(faces, now);
+  const bs = target && target.bs;
   const paused = now < pausedUntil;
   const warm = now < startAt;
   let amp=0;
@@ -417,18 +636,41 @@ function handle(res, now){
     if(!faceLostAt || warm || paused) faceLostAt=now;
     lastChew=now;
     const away=now-faceLostAt;
+    const noFace = faces.length===0;
+    const waitTxt = noFace ? 'Không thấy mặt' : 'Chưa thấy đúng người';
     if(warm) setBadge('Chuẩn bị… '+Math.ceil((startAt-now)/1000)+'s','pause');
     else if(paused) setBadge('Tạm dừng','pause');
-    else if(!cfg.awayOn) setBadge('Không thấy mặt','warn');
+    else if(!cfg.awayOn) setBadge(waitTxt,'warn');
     else if(away>cfg.awayWait*1000){
-      setBadge('Rời khỏi màn hình!','bad');
+      setBadge(noFace?'Rời khỏi màn hình!':'Không thấy đúng người!','bad');
       if(!awayAlerting || now-lastAway>cfg.awayRep*1000){ say('away'); lastAway=now; awayAlerting=true; bumpAlert(); }
-    } else setBadge('Không thấy mặt… '+Math.max(0,Math.ceil(cfg.awayWait-away/1000))+'s','warn');
+    } else setBadge(waitTxt+'… '+Math.max(0,Math.ceil(cfg.awayWait-away/1000))+'s','warn');
   }
   $('sAmp').textContent=amp.toFixed(2);
   $('sTotal').textContent=fmtClock(totalChewMs);
   $('sLast').textContent = lastChewReal ? Math.round((now-lastChewReal)/1000)+' giây trước' : '–';
+  $('sDist').textContent = !useId() ? 'không dùng' : (lastDist==null ? '–' : lastDist.toFixed(2)+' (đạt khi < '+cfg.idThr.toFixed(2)+')');
+  drawOverlay(faces, target);
   drawChart(now);
+}
+
+// ---------- Vẽ khung quanh khuôn mặt ----------
+const ov=$('ov'), og=ov.getContext('2d');
+function drawOverlay(faces, target){
+  const vw=video.videoWidth, vh=video.videoHeight;
+  if(!vw) return;
+  if(ov.width!==vw||ov.height!==vh){ ov.width=vw; ov.height=vh; }
+  og.clearRect(0,0,vw,vh);
+  const mir = cfg.face==='user';
+  for(const f of faces){
+    const isT=f===target;
+    og.lineWidth=isT?5:2; og.strokeStyle=isT?'#2ecc71':'rgba(255,255,255,.4)';
+    og.strokeRect(f.x,f.y,f.w,f.h);
+    if(isT && useId()){
+      og.save(); og.translate(mir?f.x+f.w:f.x, Math.max(24,f.y-8)); if(mir) og.scale(-1,1);
+      og.font='bold 26px -apple-system,sans-serif'; og.fillStyle='#2ecc71'; og.fillText('✓ Đúng người',0,0); og.restore();
+    }
+  }
 }
 
 // ---------- Biểu đồ ----------
@@ -451,39 +693,45 @@ function drawChart(now){
 let lastVT=-1;
 function loop(){
   if(!running) return;
-  const v=$('v');
-  if(v.readyState>=2 && v.currentTime!==lastVT){
-    lastVT=v.currentTime;
-    try{ const n=performance.now(); handle(landmarker.detectForVideo(v, n), n); }catch(e){ console.error(e); }
+  if(video.readyState>=2 && video.currentTime!==lastVT){
+    lastVT=video.currentTime;
+    const n=performance.now();
+    try{ handle(parseFaces(landmarker.detectForVideo(video, n)), n); }catch(e){ console.error(e); }
+    if(useId() && !idBusy && n-lastId>800) identify();
   }
   requestAnimationFrame(loop);
 }
 
 async function start(){
-  unlockAudio(); // phải gọi ngay trong lúc chạm nút, trước mọi thao tác chờ
+  unlockAudio(); // phải gọi ngay lúc chạm nút, trước mọi thao tác chờ
   if(rec){ msg('Đang ghi âm, hãy dừng ghi âm trước.'); return; }
   msg(''); $('btnStart').disabled=true; setBadge('Đang tải mô hình…','warn');
   try{
     if(!landmarker) await initModel();
+    if(cfg.idOn && enrolled.length && !FA){
+      setBadge('Đang tải bộ nhận dạng…','warn');
+      try{ await ensureFA(); }catch(e){ msg('Không tải được bộ nhận dạng người (cần mạng lần đầu). Tạm theo dõi khuôn mặt lớn nhất.'); }
+    }
     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:cfg.face,width:{ideal:640},height:{ideal:480}},audio:false});
-    $('v').srcObject=stream; await $('v').play();
-    $('v').style.transform = cfg.face==='user' ? 'scaleX(-1)' : 'none';
+    video.srcObject=stream; await video.play();
+    stage.style.aspectRatio = video.videoWidth+'/'+video.videoHeight;
+    stage.classList.toggle('mir', cfg.face==='user');
   }catch(e){
     setBadge('Lỗi: '+(e.message||e),'bad'); $('btnStart').disabled=false; return;
   }
   try{ wakeLock=await navigator.wakeLock.request('screen'); }catch(e){}
   running=true; samples=[]; totalChewMs=0; alertCount=0; alerting=false; awayAlerting=false; lastFrame=0;
-  lastChewReal=0; faceLostAt=0; pausedUntil=0;
+  lastChewReal=0; faceLostAt=0; pausedUntil=0; track=null; lastConfirm=0; lastDist=null; idBusy=false; lastId=0; latestFaces=[];
   startAt=performance.now()+cfg.grace*1000; lastChew=performance.now();
   $('sAlerts').textContent=0;
   $('btnStart').textContent='■ Dừng theo dõi'; $('btnStart').classList.add('stop'); $('btnStart').disabled=false; $('btnPause').disabled=false;
   loop();
 }
 function stop(){
-  running=false; stopSpeech();
+  running=false; stopSpeech(); pickMode=false; stage.classList.remove('pick');
   if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
   try{ wakeLock&&wakeLock.release(); }catch(e){}
-  $('v').srcObject=null; setBadge('Đã dừng','');
+  video.srcObject=null; og.clearRect(0,0,ov.width,ov.height); setBadge('Đã dừng','');
   $('btnStart').textContent='▶ Bắt đầu theo dõi'; $('btnStart').classList.remove('stop'); $('btnPause').disabled=true;
 }
 $('btnStart').onclick=()=> running? stop() : start();
